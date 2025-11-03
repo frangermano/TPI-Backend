@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="CompilerConfiguration">
+    <annotationProcessing>
+      <profile name="Annotation profile for APIGateway" enabled="true">
+        <sourceOutputDir name="target/generated-sources/annotations" />
+        <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
+        <outputRelativeToContentRoot value="true" />
+        <processorPath useClasspath="false">
+          <entry name="$MAVEN_REPOSITORY$/org/projectlombok/lombok/1.18.42/lombok-1.18.42.jar" />
+        </processorPath>
+        <module name="ms-GestionDeTransporte" />
+        <module name="ms-GestionDeOperaciones" />
+        <module name="APIGateway" />
+        <module name="ms-GestionDeInfraestructura" />
+        <module name="ms-GestionDeCostosYTarifas" />
+      </profile>
+    </annotationProcessing>
+  </component>
+  <component name="JavacSettings">
+    <option name="ADDITIONAL_OPTIONS_OVERRIDE">
+      <module name="APIGateway" options="-parameters" />
+      <module name="ms-GestionDeCostosYTarifas" options="-parameters" />
+      <module name="ms-GestionDeInfraestructura" options="-parameters" />
+      <module name="ms-GestionDeOperaciones" options="-parameters" />
+      <module name="ms-GestionDeTransporte" options="-parameters" />
+    </option>
+  </component>
+</project>
