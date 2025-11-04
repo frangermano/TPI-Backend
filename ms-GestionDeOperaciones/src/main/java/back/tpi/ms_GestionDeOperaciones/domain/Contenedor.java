@@ -1,9 +1,8 @@
-package back.tpi.ms_GestionDeTransporte.domain;
+package back.tpi.ms_GestionDeOperaciones.domain;
 
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
-import org.springframework.stereotype.Service;
 
 @Entity
 @Table(name = "contenedor")
@@ -19,12 +18,13 @@ public class Contenedor {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     Long id;
 
-    @Column(name = "peso", unique = true, nullable = false)
+    @Column(name = "peso", nullable = false)
     double peso;
 
     @Column(nullable = false)
     double volumen;
 
-    @Column(name = "cliente_id")
-    Long clienteId;
+    @ManyToOne
+    @JoinColumn(name = "cliente_id")
+    Cliente cliente;
 }

@@ -1,9 +1,11 @@
 package back.tpi.ms_GestionDeOperaciones.service;
 
-import back.tpi.ms_GestionDeOperaciones.client.ContenedorClient;
 import back.tpi.ms_GestionDeOperaciones.client.TarifaClient;
+import back.tpi.ms_GestionDeOperaciones.domain.Cliente;
+import back.tpi.ms_GestionDeOperaciones.domain.Contenedor;
 import back.tpi.ms_GestionDeOperaciones.domain.EstadoSolicitud;
 import back.tpi.ms_GestionDeOperaciones.domain.SolicitudTraslado;
+import back.tpi.ms_GestionDeOperaciones.dto.SolicitudTrasladoDTO;
 import back.tpi.ms_GestionDeOperaciones.repository.SolicitudTrasladoRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,26 +21,89 @@ import java.util.List;
 public class SolicitudTrasladoService {
 
     private final SolicitudTrasladoRepository repository;
-    private final ContenedorClient contenedorClient;
+    private final ClienteService clienteService;
+    private final ContenedorService contenedorService;
     private final TarifaClient tarifaClient;
 
+    /**
+     * Crea una nueva solicitud de traslado completa:
+     * a) Crea el contenedor con peso y volumen (identificación única implícita en el ID)
+     * b) Registra el cliente si no existe previamente
+     * c) Las solicitudes registran estado PENDIENTE
+     */
     @Transactional
-    public SolicitudTraslado crearSolicitud(SolicitudTraslado solicitud) {
-        // Validar que exista el contenedor en el otro microservicio
-        if (!contenedorClient.existeContenedor(solicitud.getContenedorId())) {
-            throw new RuntimeException("El contenedor con ID " + solicitud.getContenedorId() + " no existe");
+    public SolicitudTraslado crearSolicitudCompleta(SolicitudTrasladoDTO solicitudDTO) {
+        log.info("Iniciando creación de solicitud de traslado completa");
+
+        // b) REGISTRAR O VERIFICAR CLIENTE (LOCAL)
+        Cliente cliente = clienteService.obtenerORegistrarCliente(solicitudDTO.getCliente());
+        log.info("Cliente procesado con ID: {}", cliente.getId());
+
+        // a) CREAR CONTENEDOR CON IDENTIFICACIÓN ÚNICA (peso y volumen)
+        Contenedor contenedor = contenedorService.crearContenedor(solicitudDTO.getContenedor(), cliente);
+        log.info("Contenedor creado con ID: {}, peso: {}kg, volumen: {}m³",
+                contenedor.getId(), contenedor.getPeso(), contenedor.getVolumen());
+
+        // VALIDAR TARIFA (REMOTO)
+        if (!tarifaClient.existeTarifa(solicitudDTO.getTarifaId())) {
+            throw new RuntimeException("La tarifa con ID " + solicitudDTO.getTarifaId() + " no existe");
         }
 
-        // Validar que exista la tarifa en el otro microservicio
+        // CALCULAR DISTANCIA Y COSTOS
+        Double distancia = calcularDistancia(
+                solicitudDTO.getCoordOrigenLat(),
+                solicitudDTO.getCoordOrigenLng(),
+                solicitudDTO.getCoordDestinoLat(),
+                solicitudDTO.getCoordDestinoLng()
+        );
+
+        // El costo puede depender de distancia, peso y volumen
+        Double costoEstimado = tarifaClient.calcularCostoEstimado(solicitudDTO.getTarifaId(), distancia);
+        Double tiempoEstimado = distancia / 50.0; // 50 km/h promedio
+
+        // c) CREAR SOLICITUD DE TRASLADO CON ESTADO PENDIENTE
+        SolicitudTraslado solicitud = SolicitudTraslado.builder()
+                .numero(generarNumeroSolicitud())
+                .cliente(cliente)
+                .contenedor(contenedor)
+                .tarifaId(solicitudDTO.getTarifaId())
+                .direccionOrigen(solicitudDTO.getDireccionOrigen())
+                .coordOrigenLat(solicitudDTO.getCoordOrigenLat())
+                .coordOrigenLng(solicitudDTO.getCoordOrigenLng())
+                .direccionDestino(solicitudDTO.getDireccionDestino())
+                .coordDestinoLat(solicitudDTO.getCoordDestinoLat())
+                .coordDestinoLng(solicitudDTO.getCoordDestinoLng())
+                .estado(EstadoSolicitud.PENDIENTE) // c) Estado inicial
+                .costoEstimado(costoEstimado)
+                .tiempoEstimado(tiempoEstimado)
+                .fechaSolicitud(LocalDateTime.now())
+                .build();
+
+        SolicitudTraslado solicitudGuardada = repository.save(solicitud);
+        log.info("Solicitud de traslado creada exitosamente con ID: {}, número: {} y estado: {}",
+                solicitudGuardada.getId(),
+                solicitudGuardada.getNumero(),
+                solicitudGuardada.getEstado());
+
+        return solicitudGuardada;
+    }
+
+    /**
+     * Método para crear solicitud simple (requiere que cliente y contenedor ya existan)
+     */
+    @Transactional
+    public SolicitudTraslado crearSolicitud(SolicitudTraslado solicitud) {
+        // Validar que exista la tarifa
         if (!tarifaClient.existeTarifa(solicitud.getTarifaId())) {
             throw new RuntimeException("La tarifa con ID " + solicitud.getTarifaId() + " no existe");
         }
 
         // Establecer valores iniciales
+        solicitud.setNumero(generarNumeroSolicitud());
         solicitud.setEstado(EstadoSolicitud.PENDIENTE);
         solicitud.setFechaSolicitud(LocalDateTime.now());
 
-        // Calcular costo estimado (ejemplo simple)
+        // Calcular costo estimado
         Double distancia = calcularDistancia(
                 solicitud.getCoordOrigenLat(),
                 solicitud.getCoordOrigenLng(),
@@ -48,8 +113,6 @@ public class SolicitudTrasladoService {
 
         Double costoEstimado = tarifaClient.calcularCostoEstimado(solicitud.getTarifaId(), distancia);
         solicitud.setCostoEstimado(costoEstimado);
-
-        // Estimar tiempo (ejemplo: 50 km/h promedio)
         solicitud.setTiempoEstimado(distancia / 50.0);
 
         return repository.save(solicitud);
@@ -77,7 +140,6 @@ public class SolicitudTrasladoService {
         return repository.findByEstado(estado);
     }
 
-
     @Transactional
     public SolicitudTraslado actualizarEstado(Long id, EstadoSolicitud nuevoEstado) {
         SolicitudTraslado solicitud = obtenerPorId(id);
@@ -96,8 +158,6 @@ public class SolicitudTrasladoService {
 
         return repository.save(solicitud);
     }
-
-
 
     @Transactional
     public SolicitudTraslado finalizarSolicitud(Long id, Double costoFinal, Double tiempoReal) {
@@ -118,10 +178,25 @@ public class SolicitudTrasladoService {
         repository.deleteById(id);
     }
 
-    // Metodo auxiliar para calcular distancia entre coordenadas (fórmula de Haversine)
+    // ========== MÉTODOS AUXILIARES ==========
+
+    /**
+     * Genera un número único para la solicitud
+     */
+    private Integer generarNumeroSolicitud() {
+        return repository.findAll().stream()
+                .map(SolicitudTraslado::getNumero)
+                .max(Integer::compareTo)
+                .map(n -> n + 1)
+                .orElse(1000);
+    }
+
+    /**
+     * Calcula distancia entre coordenadas (fórmula de Haversine)
+     */
     private Double calcularDistancia(Double lat1, Double lon1, Double lat2, Double lon2) {
         if (lat1 == null || lon1 == null || lat2 == null || lon2 == null) {
-            return 100.0; // Distancia por defecto si no hay coordenadas
+            return 100.0; // Distancia por defecto
         }
 
         final int R = 6371; // Radio de la Tierra en km

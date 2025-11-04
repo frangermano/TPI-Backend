@@ -22,17 +22,19 @@ public class SolicitudTraslado {
     @Column(unique = true, nullable = false)
     Integer numero;
 
+    // ====== REFERENCIA A CLIENTE (LOCAL - MISMO MICROSERVICIO) ======
+    @ManyToOne
+    @JoinColumn(name = "cliente_id", nullable = false)
+    Cliente cliente;  // ✅ Relación JPA normal
+
     // ====== IDs DE REFERENCIA A OTROS MICROSERVICIOS ======
     @Column(nullable = false)
-    Long contenedorId;  // ID del contenedor (en ms-contenedores)
+    Contenedor contenedor;
 
     @Column(nullable = false)
-    Long tarifaId;      // ID de la tarifa (en ms-tarifas o donde esté)
+    Long tarifaId;      // ID de la tarifa (en ms-tarifas)
 
     // ====== DATOS DE LA SOLICITUD ======
-    @Column(nullable = false)
-    Cliente cliente;
-
     @Column(nullable = false)
     String direccionOrigen;
 
@@ -59,5 +61,4 @@ public class SolicitudTraslado {
 
     LocalDateTime fechaInicio;
     LocalDateTime fechaFinalizacion;
-
 }

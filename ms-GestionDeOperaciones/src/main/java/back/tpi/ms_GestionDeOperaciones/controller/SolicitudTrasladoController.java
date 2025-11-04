@@ -2,6 +2,7 @@ package back.tpi.ms_GestionDeOperaciones.controller;
 
 import back.tpi.ms_GestionDeOperaciones.domain.EstadoSolicitud;
 import back.tpi.ms_GestionDeOperaciones.domain.SolicitudTraslado;
+import back.tpi.ms_GestionDeOperaciones.dto.SolicitudTrasladoDTO;
 import back.tpi.ms_GestionDeOperaciones.service.SolicitudTrasladoService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -17,6 +18,25 @@ public class SolicitudTrasladoController {
 
     private final SolicitudTrasladoService service;
 
+    /**
+     * Crea una solicitud COMPLETA:
+     * - Registra/verifica cliente si no existe
+     * - Crea contenedor con identificación única
+     * - Registra solicitud con estado PENDIENTE
+     */
+    @PostMapping("/completa")
+    public ResponseEntity<SolicitudTraslado> crearSolicitudCompleta(@RequestBody SolicitudTrasladoDTO solicitudDTO) {
+        try {
+            SolicitudTraslado nuevaSolicitud = service.crearSolicitudCompleta(solicitudDTO);
+            return ResponseEntity.status(HttpStatus.CREATED).body(nuevaSolicitud);
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().build();
+        }
+    }
+
+    /**
+     * Crea una solicitud simple (requiere que contenedor y cliente ya existan)
+     */
     @PostMapping
     public ResponseEntity<SolicitudTraslado> crearSolicitud(@RequestBody SolicitudTraslado solicitud) {
         try {

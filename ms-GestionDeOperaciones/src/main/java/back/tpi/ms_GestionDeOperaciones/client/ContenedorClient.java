@@ -1,38 +1,66 @@
 package back.tpi.ms_GestionDeOperaciones.client;
 
+import back.tpi.ms_GestionDeOperaciones.dto.ContenedorDTO;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestTemplate;
 
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class ContenedorClient {
 
-    private final RestTemplate restTemplate;
+    private final RestClient restClient;
 
     @Value("${microservices.gestion-infraestructura.url:http://localhost:8082}")
     private String infraestructuraServiceUrl;
 
-
-    public boolean existeContenedor(Long contenedorId) {
+    /**
+     * Crea un nuevo contenedor en el microservicio de infraestructura
+     */
+    public ContenedorDTO crearContenedor(ContenedorDTO contenedorDTO) {
         try {
-            String url = infraestructuraServiceUrl + "/api/contenedores/" + contenedorId + "/existe";
-            Boolean existe = restTemplate.getForObject(url, Boolean.class);
-            return existe != null && existe;
+            return restClient.post()
+                    .uri(infraestructuraServiceUrl + "/api/contenedores")
+                    .body(contenedorDTO)
+                    .retrieve()
+                    .body(ContenedorDTO.class);
         } catch (Exception e) {
-            throw new RuntimeException("Error al verificar contenedor en ms-GestionDeInfraestructura: " + e.getMessage());
+            log.error("Error al crear contenedor: {}", e.getMessage());
+            throw new RuntimeException("Error al crear contenedor en ms-GestionDeInfraestructura: " + e.getMessage());
         }
     }
 
-    public Object getContenedor(Long contenedorId) {
+    /**
+     * Verifica si existe un contenedor
+     */
+    public boolean existeContenedor(Long contenedorId) {
         try {
-            String url = infraestructuraServiceUrl + "/api/contenedores/" + contenedorId;
-            return restTemplate.getForObject(url, Object.class);
+            Boolean existe = restClient.get()
+                    .uri(infraestructuraServiceUrl + "/api/contenedores/{id}/existe", contenedorId)
+                    .retrieve()
+                    .body(Boolean.class);
+
+            return existe != null && existe;
         } catch (Exception e) {
+            log.error("Error al verificar contenedor: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Obtiene un contenedor por su ID
+     */
+    public ContenedorDTO getContenedor(Long contenedorId) {
+        try {
+            return restClient.get()
+                    .uri(infraestructuraServiceUrl + "/api/contenedores/{id}", contenedorId)
+                    .retrieve()
+                    .body(ContenedorDTO.class);
+        } catch (Exception e) {
+            log.error("Error al obtener contenedor: {}", e.getMessage());
             throw new RuntimeException("Error al obtener contenedor: " + e.getMessage());
         }
     }
